@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: task_celery_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - task_celery_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    container_name: task_celery_web
+    ports:
+      - "${UVICORN_PORT}:${UVICORN_PORT}"
+    env_file:
+      - .env
+    environment:
+      - UVICORN_HOST=${UVICORN_HOST}
+      - UVICORN_PORT=${UVICORN_PORT}
+      - UVICORN_WORKERS=${UVICORN_WORKERS}
+      - UVICORN_RELOAD=${UVICORN_RELOAD}
+      - UVICORN_LOG_LEVEL=${UVICORN_LOG_LEVEL}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+    depends_on:
+      redis:
+        condition: service_healthy
+      celery:
+        condition: service_started
+    volumes:
+      - ./src:/app/src
+    networks:
+      - task_celery_network
+
+  celery:
+    build: .
+    container_name: task_celery_worker
+    env_file:
+      - .env
+    environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    networks:
+      - task_celery_network
+    command: celery -A src.celery_tasks.pi_task:app worker --loglevel=info
+
+volumes:
+  redis_data:
+
+networks:
+  task_celery_network:
+    driver: bridge
+

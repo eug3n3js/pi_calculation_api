@@ -1,0 +1,2 @@
+class NoTaskException(Exception):
+    pass
